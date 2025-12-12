@@ -1,0 +1,2 @@
+ALTER TABLE files ALTER COLUMN uploaded_by TYPE VARCHAR(255);
+

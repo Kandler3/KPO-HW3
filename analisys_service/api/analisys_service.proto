@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package file.v1;
+
+option go_package = "pkg/api";
+
+service AnalisysService {
+  // Инициализация анализа файла
+  rpc InitAnalisys(InitAnalisysRequest) returns (Analisys);
+
+  // Получение результатов анализа
+  rpc GetAnalisys(GetAnalisysRequest) returns (Analisys);
+}
+
+message InitAnalisysRequest {
+  string file_id = 1;
+  string file_link = 2;
+}
+
+enum AnalisysStatus {
+    PENDING = 0;
+    COMPLETED = 1;
+    FAILED = 2;
+}
+
+message GetAnalisysRequest {
+  string id = 1;
+}
+
+message Analisys {
+  string id = 1;
+  AnalisysStatus status = 2;
+  string file_id = 3;
+  optional bool is_plagiarism = 5;
+  string created_at = 6;
+  string updated_at = 7;
+}

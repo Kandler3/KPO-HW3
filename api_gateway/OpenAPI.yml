@@ -1,0 +1,423 @@
+openapi: 3.0.3
+info:
+  title: File Analysis API
+  description: API для работы с файлами и их анализом на плагиат
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: http://localhost:8080
+    description: Development server
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Описание ошибки
+      required:
+        - message
+
+    InitUploadRequest:
+      type: object
+      properties:
+        uploadedBy:
+          type: string
+          description: Имя пользователя, загружающего файл
+          example: "user123"
+        filename:
+          type: string
+          description: Имя файла
+          example: "document.pdf"
+      required:
+        - uploadedBy
+        - filename
+
+    InitUploadResponse:
+      type: object
+      properties:
+        fileId:
+          type: string
+          description: Уникальный идентификатор файла
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        uploadUrl:
+          type: string
+          description: URL для загрузки файла
+          example: "http://localhost:9000/bucket/files/upload/550e8400-e29b-41d4-a716-446655440000?..."
+        method:
+          type: string
+          description: HTTP метод для загрузки
+          example: "PUT"
+      required:
+        - fileId
+        - uploadUrl
+        - method
+
+    FileMeta:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор файла
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        extension:
+          type: string
+          description: Расширение файла
+          example: ".pdf"
+        uploadedBy:
+          type: string
+          description: Имя пользователя, загрузившего файл
+          example: "user123"
+        filename:
+          type: string
+          nullable: true
+          description: Имя файла
+          example: "document.pdf"
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата и время создания
+          example: "2024-12-12T10:30:00Z"
+      required:
+        - id
+        - extension
+        - uploadedBy
+        - createdAt
+
+    InitAnalisysRequest:
+      type: object
+      properties:
+        file_id:
+          type: string
+          description: Идентификатор файла для анализа
+          example: "550e8400-e29b-41d4-a716-446655440000"
+      required:
+        - file_id
+
+    AnalisysStatus:
+      type: string
+      enum:
+        - PENDING
+        - COMPLETED
+        - FAILED
+      description: |
+        Статус анализа:
+        - PENDING: анализ в процессе
+        - COMPLETED: анализ завершен
+        - FAILED: анализ завершился с ошибкой
+
+    Analisys:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор анализа
+          example: "660e8400-e29b-41d4-a716-446655440000"
+        status:
+          $ref: '#/components/schemas/AnalisysStatus'
+        fileId:
+          type: string
+          description: Идентификатор анализируемого файла
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        isPlagiarism:
+          type: boolean
+          nullable: true
+          description: Результат анализа - обнаружен ли плагиат (доступно только после завершения)
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата и время создания анализа
+          example: "2024-12-12T10:30:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Дата и время последнего обновления
+          example: "2024-12-12T10:35:00Z"
+      required:
+        - id
+        - status
+        - fileId
+        - createdAt
+        - updatedAt
+
+paths:
+  /files/init-upload:
+    post:
+      summary: Инициализация загрузки файла
+      description: |
+        Создает запись о файле в системе и возвращает подписанный URL для загрузки файла в хранилище.
+        После получения URL необходимо выполнить PUT запрос на указанный URL с содержимым файла.
+      operationId: initUpload
+      tags:
+        - Files
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitUploadRequest'
+            example:
+              uploadedBy: "user123"
+              filename: "document.pdf"
+      responses:
+        '200':
+          description: URL для загрузки успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitUploadResponse'
+              example:
+                fileId: "550e8400-e29b-41d4-a716-446655440000"
+                uploadUrl: "http://localhost:9000/bucket/files/upload/550e8400-e29b-41d4-a716-446655440000?X-Amz-Algorithm=..."
+                method: "PUT"
+        '400':
+          description: Некорректный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "uploaded_by and filename are required"
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /files/{file_id}/meta:
+    get:
+      summary: Получение метаданных файла
+      description: Возвращает информацию о файле по его идентификатору
+      operationId: getFileMeta
+      tags:
+        - Files
+      parameters:
+        - name: file_id
+          in: path
+          required: true
+          description: Уникальный идентификатор файла
+          schema:
+            type: string
+          example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Метаданные файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileMeta'
+              example:
+                id: "550e8400-e29b-41d4-a716-446655440000"
+                extension: ".pdf"
+                uploadedBy: "user123"
+                filename: "document.pdf"
+                createdAt: "2024-12-12T10:30:00Z"
+        '404':
+          description: Файл не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "file not found"
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /files/upload/{path}:
+    put:
+      summary: Загрузка файла в хранилище
+      description: |
+        Прокси-эндпоинт для загрузки файла в MinIO.
+        Используйте URL, полученный из /files/init-upload.
+        Этот эндпоинт напрямую проксирует запрос к MinIO.
+      operationId: uploadFile
+      tags:
+        - Files
+      parameters:
+        - name: path
+          in: path
+          required: true
+          description: Путь к файлу в хранилище (часть подписанного URL)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Содержимое файла
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Файл успешно загружен
+        '400':
+          description: Некорректный запрос
+        '502':
+          description: Ошибка соединения с хранилищем
+
+  /files/download/{path}:
+    get:
+      summary: Скачивание файла из хранилища
+      description: |
+        Прокси-эндпоинт для скачивания файла из MinIO.
+        Этот эндпоинт напрямую проксирует запрос к MinIO.
+      operationId: downloadFile
+      tags:
+        - Files
+      parameters:
+        - name: path
+          in: path
+          required: true
+          description: Путь к файлу в хранилище
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Файл успешно получен
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Файл не найден
+        '502':
+          description: Ошибка соединения с хранилищем
+
+  /analisys:
+    post:
+      summary: Инициирование анализа файла
+      description: |
+        Запускает процесс анализа указанного файла на плагиат.
+        Файл должен быть предварительно загружен через /files/init-upload.
+        Анализ выполняется асинхронно, статус можно проверить через GET /analisys/{id}.
+      operationId: initAnalisys
+      tags:
+        - Analysis
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitAnalisysRequest'
+            example:
+              file_id: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Анализ успешно инициирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analisys'
+              example:
+                id: "660e8400-e29b-41d4-a716-446655440000"
+                status: "PENDING"
+                fileId: "550e8400-e29b-41d4-a716-446655440000"
+                isPlagiarism: null
+                createdAt: "2024-12-12T10:30:00Z"
+                updatedAt: "2024-12-12T10:30:00Z"
+        '400':
+          description: Некорректный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "file_id is required"
+        '404':
+          description: Файл не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "file not found"
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /analisys/{id}:
+    get:
+      summary: Получение результатов анализа
+      description: |
+        Возвращает текущий статус и результаты анализа файла.
+        Если анализ еще не завершен (status = PENDING), поле isPlagiarism будет null.
+      operationId: getAnalisys
+      tags:
+        - Analysis
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Уникальный идентификатор анализа
+          schema:
+            type: string
+          example: "660e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Результаты анализа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analisys'
+              examples:
+                pending:
+                  summary: Анализ в процессе
+                  value:
+                    id: "660e8400-e29b-41d4-a716-446655440000"
+                    status: "PENDING"
+                    fileId: "550e8400-e29b-41d4-a716-446655440000"
+                    isPlagiarism: null
+                    createdAt: "2024-12-12T10:30:00Z"
+                    updatedAt: "2024-12-12T10:30:00Z"
+                completed:
+                  summary: Анализ завершен
+                  value:
+                    id: "660e8400-e29b-41d4-a716-446655440000"
+                    status: "COMPLETED"
+                    fileId: "550e8400-e29b-41d4-a716-446655440000"
+                    isPlagiarism: false
+                    createdAt: "2024-12-12T10:30:00Z"
+                    updatedAt: "2024-12-12T10:35:00Z"
+                failed:
+                  summary: Анализ завершился с ошибкой
+                  value:
+                    id: "660e8400-e29b-41d4-a716-446655440000"
+                    status: "FAILED"
+                    fileId: "550e8400-e29b-41d4-a716-446655440000"
+                    isPlagiarism: null
+                    createdAt: "2024-12-12T10:30:00Z"
+                    updatedAt: "2024-12-12T10:31:00Z"
+        '404':
+          description: Анализ не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "analisys not found"
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+tags:
+  - name: Files
+    description: Операции для работы с файлами
+  - name: Analysis
+    description: Операции для анализа файлов на плагиат

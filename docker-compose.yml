@@ -1,0 +1,112 @@
+services:
+  minio:
+    image: quay.io/minio/minio
+    expose:
+      - "9000"
+      - "9001"
+
+    environment:
+      MINIO_ROOT_USER: ROOTUSER
+      MINIO_ROOT_PASSWORD: PASSWORD
+
+    command: server /data --console-address ":9001"
+
+    volumes:
+      - minio_data:/data
+
+  file-db:
+    image: postgres:latest
+    expose:
+      - "5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /data/postgres
+    volumes:
+      - file-db:/data/postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  file-service:
+    build:
+      context: .
+      dockerfile: ./file_service/Dockerfile
+    expose:
+      - "50051"
+    environment:
+      GRPC_PORT: 50051
+      POSTGRES_URL: postgres://postgres:postgres@file-db:5432/postgres?sslmode=disable
+      POSTGRES_MAX_CONN: 5
+      POSTGRES_MIN_CONN: 1
+      POSTGRES_AUTO_MIGRATE: true
+      S3_ACCESS_KEY_ID: ROOTUSER
+      S3_SECRET_ACCESS_KEY: PASSWORD
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      GATEWAY_PUBLIC_URL: http://localhost:8080
+    depends_on:
+      file-db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  analisys-db:
+    image: postgres:latest
+    expose:
+      - "5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /data/postgres
+    volumes:
+      - analisys-db:/data/postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  analisys-service:
+    build:
+      context: .
+      dockerfile: ./analisys_service/Dockerfile
+    expose:
+      - "50052"
+    environment:
+      GRPC_PORT: 50052
+      POSTGRES_URL: postgres://postgres:postgres@analisys-db:5432/postgres?sslmode=disable
+      POSTGRES_MAX_CONN: 5
+      POSTGRES_MIN_CONN: 1
+      POSTGRES_AUTO_MIGRATE: true
+    depends_on:
+      analisys-db:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ./api_gateway/Dockerfile
+    expose:
+      - "8080"
+    ports:
+      - "8080:8080"
+    environment:
+      HTTP_PORT: 8080
+      USER_CLIENT_URL: "user-service:50051"
+      FILE_SERVICE_URL: "file-service:50051"
+      ANALISYS_SERVICE_URL: "analisys-service:50052"
+      SCHEDULE_SERVICE_URL: "schedule-service:50051"
+      HOMEWORK_SERVICE_URL: "homework-service:50051"
+      PAYMENT_SERVICE_URL: "payment-service:50051"
+      MINIO_URL: "http://minio:9000"
+    depends_on:
+      file-service:
+        condition: service_started
+      analisys-service:
+        condition: service_started
+
+volumes:
+  minio_data:
+  file-db:
+  analisys-db:
